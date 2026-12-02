@@ -224,13 +224,15 @@ LabManage/
    npx tsx scripts/seed-dummy.ts
    ```
 
+   Akun hasil seeder memakai domain `@labmanage.test` dengan password `password123` — mis. `admin.lab@labmanage.test`, `dimas.eros@labmanage.test`, dan `rina.robo@labmanage.test`.
+
 6. Menjalankan server pengembangan:
 
    ```bash
    npm run dev
    ```
 
-   Buka peramban di `http://localhost:3000`.
+   Buka peramban di `http://localhost:3000`. Anda akan diarahkan ke `/login`; masuk dengan salah satu akun hasil seeder di atas.
 
 ---
 

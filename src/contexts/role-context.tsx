@@ -1,117 +1,175 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
-import { User, UserRole } from "@/types";
-import { MOCK_USERS_LIST } from "@/lib/mock-data";
-import { createClient } from "@/lib/supabase/client";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
+import type { User, UserRole } from "@/types";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import { ErrorState } from "@/components/common/error-state";
 
 interface RoleContextType {
   role: UserRole;
   currentUser: User;
-  availableUsers: User[];
-  setCurrentUserById: (userId: string) => void;
-  setRole: (role: UserRole) => void;
+  signOut: () => Promise<void>;
 }
 
 const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
+interface KelompokRef {
+  id: string;
+  nama: string;
+  jenis: "tim_riset" | "ukm";
+  target_jam_mingguan: number | null;
+}
+
+interface ProfileRow {
+  id: string;
+  nama: string;
+  nim: string;
+  role: UserRole;
+  avatar_url: string | null;
+  email: string;
+  kelompok_id: string;
+  // PostgREST mengembalikan objek untuk relasi to-one, tetapi tipe
+  // hasil inferensi supabase-js membacanya sebagai array. Tangani keduanya.
+  kelompok: KelompokRef | KelompokRef[] | null;
+}
+
+const DEFAULT_AVATAR =
+  "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80";
+
+const PROFILE_SELECT =
+  "id, nama, nim, role, avatar_url, email, kelompok_id, kelompok (id, nama, jenis, target_jam_mingguan)";
+
+function mapProfile(p: ProfileRow): User {
+  const kelompok = Array.isArray(p.kelompok) ? p.kelompok[0] ?? null : p.kelompok;
+
+  return {
+    id: p.id,
+    name: p.nama,
+    nimOrNip: p.nim,
+    role: p.role,
+    avatar: p.avatar_url || DEFAULT_AVATAR,
+    email: p.email,
+    team: kelompok?.nama || "Umum",
+    teamId: kelompok?.id,
+    teamType: kelompok?.jenis,
+    weeklyTargetHours: kelompok?.target_jam_mingguan ?? null,
+  };
+}
+
+function Splash({ text }: { text: string }) {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-[#f0f8ff] text-slate-500">
+      <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+      <p className="text-xs font-medium">{text}</p>
+    </div>
+  );
+}
+
 export function RoleProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUserState] = useState<User>(MOCK_USERS_LIST[1]); // Dimas Aditya (EROS, Anggota)
-  const [role, setRoleState] = useState<UserRole>("anggota");
-  const [availableUsers, setAvailableUsers] = useState<User[]>(MOCK_USERS_LIST);
+  const router = useRouter();
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
 
-  // Sync with Supabase Auth or Profiles if available
   useEffect(() => {
-    const supabase = createClient();
-    async function loadProfiles() {
-      try {
-        const { data: profiles, error } = await supabase
-          .from("profiles")
-          .select("id, nama, nim, role, avatar_url, email, kelompok_id, kelompok (id, nama, jenis, target_jam_mingguan)");
+    if (!isSupabaseConfigured) return;
 
-        if (!error && profiles && profiles.length > 0) {
-          const mapped: User[] = profiles.map((p: any) => ({
-            id: p.id,
-            name: p.nama,
-            nimOrNip: p.nim,
-            role: p.role,
-            avatar: p.avatar_url || "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80",
-            email: p.email,
-            team: p.kelompok?.nama || "Umum",
-            teamId: p.kelompok?.id,
-            teamType: p.kelompok?.jenis,
-            weeklyTargetHours: p.kelompok?.target_jam_mingguan,
-          }));
-          setAvailableUsers(mapped);
-          // If we had a stored user
-          const savedUserId = localStorage.getItem("labmanage_user_id");
-          const found = mapped.find((u) => u.id === savedUserId);
-          if (found) {
-            setCurrentUserState(found);
-            setRoleState(found.role);
-          }
-        }
-      } catch {
-        // Fallback to mock data
+    const supabase = createClient();
+    let active = true;
+
+    async function loadProfile(userId: string | undefined) {
+      if (!active) return;
+
+      if (!userId) {
+        setCurrentUser(null);
+        setIsLoading(false);
+        return;
       }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .select(PROFILE_SELECT)
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!active) return;
+
+      if (error || !data) {
+        setCurrentUser(null);
+        setErrorMsg(
+          "Akun ini belum memiliki profil lab. Hubungi admin laboratorium."
+        );
+      } else {
+        setCurrentUser(mapProfile(data as ProfileRow));
+        setErrorMsg("");
+      }
+      setIsLoading(false);
     }
 
-    loadProfiles();
+    supabase.auth.getUser().then(({ data }) => loadProfile(data.user?.id));
+
+    const { data: listener } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (event === "INITIAL_SESSION") return;
+        setTimeout(() => loadProfile(session?.user?.id), 0);
+      }
+    );
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
-    const savedUserId = localStorage.getItem("labmanage_user_id");
-    if (savedUserId) {
-      const found = availableUsers.find((u) => u.id === savedUserId);
-      if (found) {
-        setCurrentUserState(found);
-        setRoleState(found.role);
-        return;
-      }
+    if (!isLoading && !currentUser && !errorMsg) {
+      router.replace("/login");
     }
+  }, [isLoading, currentUser, errorMsg, router]);
 
-    const savedRole = localStorage.getItem("labmanage_role") as UserRole;
-    if (savedRole && (savedRole === "admin" || savedRole === "anggota" || savedRole === "advisor")) {
-      const match = availableUsers.find((u) => u.role === savedRole);
-      if (match) {
-        setCurrentUserState(match);
-        setRoleState(savedRole);
-      }
-    }
-  }, [availableUsers]);
-
-  const setCurrentUserById = (userId: string) => {
-    const found = availableUsers.find((u) => u.id === userId);
-    if (found) {
-      setCurrentUserState(found);
-      setRoleState(found.role);
-      localStorage.setItem("labmanage_user_id", found.id);
-      localStorage.setItem("labmanage_role", found.role);
-    }
+  const signOut = async () => {
+    await createClient().auth.signOut();
+    router.replace("/login");
+    router.refresh();
   };
 
-  const setRole = (newRole: UserRole) => {
-    const match = availableUsers.find((u) => u.role === newRole);
-    if (match) {
-      setCurrentUserState(match);
-      setRoleState(newRole);
-      localStorage.setItem("labmanage_user_id", match.id);
-      localStorage.setItem("labmanage_role", newRole);
-    } else {
-      setRoleState(newRole);
-      localStorage.setItem("labmanage_role", newRole);
-    }
-  };
+  if (!isSupabaseConfigured) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f0f8ff] px-4">
+        <ErrorState
+          title="Supabase Belum Dikonfigurasi"
+          message="Isi NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY di .env.local, lalu restart server."
+          className="max-w-md"
+        />
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return <Splash text="Memuat sesi..." />;
+  }
+
+  if (errorMsg) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#f0f8ff] px-4">
+        <ErrorState
+          title="Tidak Dapat Masuk"
+          message={errorMsg}
+          className="max-w-md"
+        />
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <Splash text="Mengalihkan ke halaman masuk..." />;
+  }
 
   return (
     <RoleContext.Provider
-      value={{
-        role,
-        currentUser,
-        availableUsers,
-        setCurrentUserById,
-        setRole,
-      }}
+      value={{ role: currentUser.role, currentUser, signOut }}
     >
       {children}
     </RoleContext.Provider>
