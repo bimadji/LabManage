@@ -37,12 +37,18 @@ export async function POST(request: Request) {
   }
 
   // 3. Baca & validasi data dari form
-  let body: Record<string, unknown>;
+  let rawBody: unknown;
   try {
-    body = await request.json();
+    rawBody = await request.json();
   } catch {
     return gagal("Format data tidak valid.", 400);
   }
+
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+    return gagal("Format data tidak valid.", 400);
+  }
+
+  const body = rawBody as Record<string, unknown>;
 
   const nama = String(body.nama ?? "").trim();
   const email = String(body.email ?? "").trim().toLowerCase();
@@ -82,9 +88,7 @@ export async function POST(request: Request) {
   if (authError || !created.user) {
     const sudahAda = /already|registered|exists/i.test(authError?.message ?? "");
     return gagal(
-      sudahAda
-        ? "Email sudah terdaftar."
-        : authError?.message || "Gagal membuat akun login.",
+      sudahAda ? "Email sudah terdaftar." : "Gagal membuat akun login.",
       sudahAda ? 409 : 400
     );
   }
@@ -105,10 +109,10 @@ export async function POST(request: Request) {
     if (profileError.code === "23505") {
       return gagal("NIM / NIP sudah dipakai akun lain.", 409);
     }
-    if (profileError.code === "23503") {
+    if (profileError.code === "23503" || profileError.code === "22P02") {
       return gagal("Kelompok yang dipilih tidak ditemukan.", 400);
     }
-    return gagal(profileError.message || "Gagal menyimpan profil.", 400);
+    return gagal("Gagal menyimpan profil.", 400);
   }
 
   return NextResponse.json({ id: created.user.id, email }, { status: 201 });

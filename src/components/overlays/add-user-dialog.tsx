@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -40,16 +40,36 @@ export function AddUserDialog({
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCloseTimer = () => {
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  // Bersihkan timer jika komponen unmount
+  useEffect(() => {
+    return () => clearCloseTimer();
+  }, []);
 
   // Ambil daftar kelompok asli dari database setiap dialog dibuka
   useEffect(() => {
     if (!open) return;
+    let active = true;
 
     async function loadKelompok() {
-      const { data } = await createClient()
+      const { data, error } = await createClient()
         .from("kelompok")
         .select("id, nama, jenis")
         .order("nama");
+
+      if (!active) return;
+      if (error) {
+        setErrorMsg("Gagal memuat daftar kelompok. Coba buka ulang dialog.");
+        return;
+      }
 
       if (data) {
         setKelompokList(data as KelompokOption[]);
@@ -58,6 +78,9 @@ export function AddUserDialog({
     }
 
     loadKelompok();
+    return () => {
+      active = false;
+    };
   }, [open]);
 
   const resetForm = () => {
@@ -68,6 +91,14 @@ export function AddUserDialog({
     setRole("anggota");
     setErrorMsg("");
     setSuccessMsg("");
+  };
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) {
+      clearCloseTimer();
+      resetForm();
+    }
+    onOpenChange(nextOpen);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -107,7 +138,9 @@ export function AddUserDialog({
       setSuccessMsg(`Akun ${email.trim()} berhasil dibuat!`);
       setIsLoading(false);
       onCreated?.();
-      setTimeout(() => {
+      clearCloseTimer();
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         resetForm();
         onOpenChange(false);
       }, 1200);
@@ -118,7 +151,7 @@ export function AddUserDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <div className="flex items-center gap-2 text-emerald-700">
@@ -238,7 +271,7 @@ export function AddUserDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => onOpenChange(false)}
+                onClick={() => handleOpenChange(false)}
                 className="text-xs"
               >
                 Batal

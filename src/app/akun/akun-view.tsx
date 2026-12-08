@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { UserPlus, Users } from "lucide-react";
+import { UserPlus, Users, Loader2 } from "lucide-react";
 import { useRole } from "@/contexts/role-context";
 import { createClient } from "@/lib/supabase/client";
 import { BRANDING } from "@/lib/branding";
@@ -36,6 +36,8 @@ function namaKelompok(k: AkunRow["kelompok"]) {
 export function AkunView() {
   const { role } = useRole();
   const [akun, setAkun] = useState<AkunRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [showAddDialog, setShowAddDialog] = useState(false);
 
   // Naikkan angka ini untuk memuat ulang daftar akun
@@ -46,11 +48,18 @@ export function AkunView() {
     let active = true;
 
     async function loadAkun() {
-      const { data } = await createClient()
+      const { data, error } = await createClient()
         .from("profiles")
         .select("id, nama, email, nim, role, kelompok (nama)")
         .order("nama");
-      if (active) setAkun((data as AkunRow[] | null) ?? []);
+      if (!active) return;
+      if (error) {
+        setLoadError("Gagal memuat daftar akun. Coba muat ulang halaman.");
+      } else {
+        setLoadError("");
+        setAkun((data as AkunRow[] | null) ?? []);
+      }
+      setIsLoading(false);
     }
 
     loadAkun();
@@ -89,7 +98,22 @@ export function AkunView() {
         icon={<Users className="h-28 w-28" />}
       />
 
-      {akun.length === 0 ? (
+      {isLoading ? (
+        <div className="flex items-center justify-center gap-2 py-12 text-xs text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+          <span>Memuat daftar akun...</span>
+        </div>
+      ) : loadError ? (
+        <ErrorState
+          title="Gagal Memuat Akun"
+          message={loadError}
+          onRetry={() => {
+            setIsLoading(true);
+            setLoadError("");
+            setRefreshKey((n) => n + 1);
+          }}
+        />
+      ) : akun.length === 0 ? (
         <EmptyState
           icon={Users}
           title="Belum Ada Akun"
