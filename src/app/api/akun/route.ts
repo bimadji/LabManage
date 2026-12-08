@@ -86,11 +86,28 @@ export async function POST(request: Request) {
     });
 
   if (authError || !created.user) {
-    const sudahAda = /already|registered|exists/i.test(authError?.message ?? "");
-    return gagal(
-      sudahAda ? "Email sudah terdaftar." : "Gagal membuat akun login.",
-      sudahAda ? 409 : 400
-    );
+    console.error("[POST /api/akun] createUser gagal:", {
+      status: authError?.status,
+      code: authError?.code,
+      message: authError?.message,
+    });
+    const msg = authError?.message ?? "";
+    const sudahAda =
+      authError?.code === "email_exists" ||
+      /already|registered|exists/i.test(msg);
+    if (sudahAda) {
+      return gagal("Email sudah terdaftar.", 409);
+    }
+    if (authError?.status === 401 || authError?.status === 403) {
+      return gagal(
+        "Konfigurasi kunci admin Supabase tidak valid (pastikan SUPABASE_SERVICE_ROLE_KEY terpasang).",
+        500
+      );
+    }
+    if (authError?.code === "weak_password" || /password/i.test(msg)) {
+      return gagal("Password tidak memenuhi syarat keamanan Supabase.", 400);
+    }
+    return gagal("Gagal membuat akun login.", 400);
   }
 
   const { error: profileError } = await admin.from("profiles").insert({
@@ -103,6 +120,10 @@ export async function POST(request: Request) {
   });
 
   if (profileError) {
+    console.error("[POST /api/akun] insert profiles gagal:", {
+      code: profileError.code,
+      message: profileError.message,
+    });
     // Batalkan akun login agar tidak ada akun "setengah jadi"
     await admin.auth.admin.deleteUser(created.user.id);
 
