@@ -42,6 +42,8 @@ export function Header({ onMenuToggle }: HeaderProps) {
           : BRANDING.titles.myRequests;
       case "/monitoring":
         return BRANDING.titles.monitoring;
+      case "/akun":
+        return BRANDING.titles.accounts;
       default:
         return BRANDING.appName;
     }

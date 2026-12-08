@@ -27,6 +27,7 @@ export const BRANDING = {
     inboxAdmin: "Kotak Masuk",
     inboxMember: "Permintaan Saya",
     monitoring: "Monitoring Tim & UKM",
+    accounts: "Kelola Akun",
   },
 
   // Titles
@@ -37,5 +38,6 @@ export const BRANDING = {
     inbox: "Kotak Masuk Verifikasi",
     myRequests: "Permintaan & Laporan Saya",
     monitoring: "Monitoring Kehadiran Tim & UKM",
+    accounts: "Manajemen Akun Pengguna",
   },
 } as const;

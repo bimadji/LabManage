@@ -12,6 +12,7 @@ import {
   Bot,
   Clock,
   Sparkles,
+  Users,
 } from "lucide-react";
 import { useRole } from "@/contexts/role-context";
 import { useAttendance } from "@/contexts/attendance-context";
@@ -75,6 +76,12 @@ export function Sidebar({ onNavClick, className }: SidebarProps) {
       href: "/monitoring",
       icon: LineChart,
       roles: ["admin", "advisor"],
+    },
+    {
+      name: BRANDING.nav.accounts,
+      href: "/akun",
+      icon: Users,
+      roles: ["admin"],
     },
   ];
 
