@@ -1,6 +1,6 @@
 import { AkunView } from "./akun-view";
 
-// Isi halaman ini baru tampil setelah sesi login dibaca di browser
+// isi halaman baru tampil setelah sesi login dibaca 
 // (RoleProvider), sehingga tidak bisa divalidasi sebagai navigasi instan.
 export const instant = false;
 
